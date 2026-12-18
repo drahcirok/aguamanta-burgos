@@ -2,102 +2,73 @@ import path from "node:path";
 import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 
-const GRPC_PORT = Number(process.env.GRPC_PORT ?? 50051);
+interface SolicitudCupo { dia: string }
+interface Cupo { dia: string; disponible: number }
+interface SolicitudViajes { dia: string; cantidad: number; barrio: string; solicitante: string; clave_idempotencia: string }
+interface ReservaViajes { dia: string; reservado: number; restante: number }
 
-const definicion = protoLoader.loadSync(path.join(__dirname, "../proto/inventario.proto"), {
-  keepCase: true,
-  defaults: true,
-});
-const paquete = grpc.loadPackageDefinition(definicion) as any;
+const esperar = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-interface SolicitudStock {
-  sku: string;
-}
+export function iniciarGrpc(cupos: Map<string, number>, retardoMs: number): Promise<void> {
+  const puerto = Number(process.env.GRPC_PORT ?? 50051);
+  const definicion = protoLoader.loadSync(path.join(__dirname, "../proto/inventario.proto"), {
+    keepCase: true,
+    defaults: true,
+  });
+  const paquete = grpc.loadPackageDefinition(definicion) as any;
+  const reservas = new Map<string, { dia: string; cantidad: number; barrio: string; solicitante: string; respuesta: ReservaViajes }>();
 
-interface Stock {
-  sku: string;
-  disponible: number;
-}
-
-interface SolicitudReserva {
-  sku: string;
-  cantidad: number;
-  clave_idempotencia: string;
-}
-
-interface Reserva {
-  sku: string;
-  reservado: number;
-  restante: number;
-}
-
-const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-export function iniciarGrpc(stock: Map<string, number>, retardoMs: number, consumirLenta: () => boolean) {
-  const reservas = new Map<string, { sku: string; cantidad: number; respuesta: Reserva }>();
-  async function consultarStock(
-    call: grpc.ServerUnaryCall<SolicitudStock, Stock>,
-    callback: grpc.sendUnaryData<Stock>,
-  ) {
-    if (retardoMs > 0) await esperar(retardoMs);
-    const sku = call.request.sku;
-    const disponible = stock.get(sku);
+  function consultar(call: grpc.ServerUnaryCall<SolicitudCupo, Cupo>, callback: grpc.sendUnaryData<Cupo>) {
+    const { dia } = call.request;
+    const disponible = cupos.get(dia);
     if (disponible === undefined) {
-      callback({ code: grpc.status.NOT_FOUND, details: "sku no encontrado " + sku });
+      callback({ code: grpc.status.NOT_FOUND, details: `No existe el recurso ${dia}` });
       return;
     }
-    callback(null, { sku, disponible });
+    callback(null, { dia, disponible });
   }
 
-  async function reservar(
-    call: grpc.ServerUnaryCall<SolicitudReserva, Reserva>,
-    callback: grpc.sendUnaryData<Reserva>,
-  ) {
-    const { sku, cantidad, clave_idempotencia: clave } = call.request;
-    // No hay espera entre la consulta de la clave y la modificación del stock.
+  async function reservar(call: grpc.ServerUnaryCall<SolicitudViajes, ReservaViajes>, callback: grpc.sendUnaryData<ReservaViajes>) {
+    const { dia, cantidad, barrio, solicitante, clave_idempotencia: clave } = call.request;
+    if (retardoMs > 0) await esperar(retardoMs);
+
     const previa = clave ? reservas.get(clave) : undefined;
-    if (previa && (previa.sku !== sku || previa.cantidad !== cantidad)) {
-      console.log(`[inventario] clave ${clave}: ALREADY_EXISTS (datos distintos)`);
-      callback({ code: grpc.status.ALREADY_EXISTS, details: "La clave ya se usó con otros datos" });
-      return;
-    }
-    if (!Number.isInteger(cantidad) || cantidad <= 0) {
-      callback({ code: grpc.status.INVALID_ARGUMENT, details: "cantidad debe ser un entero mayor que 0" });
-      return;
-    }
     if (previa) {
-      console.log(`[inventario] clave ${clave}: reserva reproducida`);
-      if (consumirLenta()) await esperar(Number(process.env.CAOS_RETARDO_MS ?? 3000));
-      else if (retardoMs > 0) await esperar(retardoMs);
+      if (previa.dia !== dia || previa.cantidad !== cantidad || previa.barrio !== barrio || previa.solicitante !== solicitante) {
+        callback({ code: grpc.status.ALREADY_EXISTS, details: "La clave ya fue usada con otros datos" });
+        return;
+      }
       callback(null, previa.respuesta);
       return;
     }
-    const disponible = stock.get(sku);
+    if (!dia || !barrio || !solicitante || !Number.isInteger(cantidad) || cantidad <= 0) {
+      callback({ code: grpc.status.INVALID_ARGUMENT, details: "Día, barrio y cantidad válida son obligatorios" });
+      return;
+    }
+    const disponible = cupos.get(dia);
     if (disponible === undefined) {
-      callback({ code: grpc.status.NOT_FOUND, details: "sku no encontrado " + sku });
+      callback({ code: grpc.status.NOT_FOUND, details: `No existe el recurso ${dia}` });
       return;
     }
-    if (disponible < cantidad) {
-      callback({ code: grpc.status.FAILED_PRECONDITION, details: "stock insuficiente; disponible: " + disponible });
+    if (cantidad > disponible) {
+      callback({ code: grpc.status.FAILED_PRECONDITION, details: `Cupo insuficiente: ${disponible}` });
       return;
     }
-    const restante = disponible - cantidad;
-    stock.set(sku, restante);
-    const respuesta = { sku, reservado: cantidad, restante };
-    if (clave) reservas.set(clave, { sku, cantidad, respuesta });
-    console.log(`[inventario] clave ${clave || "(sin clave)"}: reservadas ${cantidad} de ${sku}; quedan ${restante}`);
-    if (consumirLenta()) await esperar(Number(process.env.CAOS_RETARDO_MS ?? 3000));
-    else if (retardoMs > 0) await esperar(retardoMs);
+
+    const respuesta = { dia, reservado: cantidad, restante: disponible - cantidad };
+    cupos.set(dia, respuesta.restante);
+    if (clave) reservas.set(clave, { dia, cantidad, barrio, solicitante, respuesta });
+    console.log(`[cupos] ${dia}: ${cantidad} viajes reservados; quedan ${respuesta.restante}`);
     callback(null, respuesta);
   }
 
   const servidor = new grpc.Server();
-  servidor.addService(paquete.inventario.Inventario.service, {
-    ConsultarStock: consultarStock,
-    Reservar: reservar,
-  });
-  servidor.bindAsync(`0.0.0.0:${GRPC_PORT}`, grpc.ServerCredentials.createInsecure(), (err) => {
-    if (err) throw err;
-    console.log("gRPC de inventario escuchando en el puerto: " + GRPC_PORT);
+  servidor.addService(paquete.cupos.Cupos.service, { Consultar: consultar, Reservar: reservar });
+  return new Promise((resolve, reject) => {
+    servidor.bindAsync(`0.0.0.0:${puerto}`, grpc.ServerCredentials.createInsecure(), (error) => {
+      if (error) return reject(error);
+      console.log(`[cupos] gRPC en ${puerto}`);
+      resolve();
+    });
   });
 }

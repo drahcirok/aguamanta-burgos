@@ -1,29 +1,31 @@
 syntax = "proto3";
 
-package inventario;
+package cupos;
 
-service Inventario {
-  rpc ConsultarStock (SolicitudStock) returns (Stock);
-  rpc Reservar (SolicitudReserva) returns (Reserva);
+service Cupos {
+  rpc Consultar (SolicitudCupo) returns (Cupo);
+  rpc Reservar (SolicitudViajes) returns (ReservaViajes);
 }
 
-message SolicitudStock {
-  string sku = 1;
+message SolicitudCupo {
+  string dia = 1;
 }
 
-message Stock {
-  string sku = 1;
+message Cupo {
+  string dia = 1;
   int32 disponible = 2;
 }
 
-message SolicitudReserva {
-  string sku = 1;
+message SolicitudViajes {
+  string dia = 1;
   int32 cantidad = 2;
-  string clave_idempotencia = 3;
+  string barrio = 3;
+  string clave_idempotencia = 4;
+  string solicitante = 5;
 }
 
-message Reserva {
-  string sku = 1;
+message ReservaViajes {
+  string dia = 1;
   int32 reservado = 2;
   int32 restante = 3;
 }
