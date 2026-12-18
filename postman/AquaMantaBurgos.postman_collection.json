@@ -1,0 +1,286 @@
+{
+  "info": {
+    "name": "AquaMantaBurgos - pruebas",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Salud",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:3000/health"
+      }
+    },
+    {
+      "name": "02 - Consultar LUNES",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:3000/cupos/LUNES"
+      }
+    },
+    {
+      "name": "03 - Recurso inexistente",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:3000/cupos/NO-EXISTE"
+      }
+    },
+    {
+      "name": "04 - Despacho valido",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "burgos-001"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dia\": \"LUNES\",\n  \"cantidad\": 1,\n  \"barrio\": \"Tarqui\",\n  \"solicitante\": \"Ana Burgos\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://localhost:3000/despachos"
+      }
+    },
+    {
+      "name": "04b - Cupo despues del despacho",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:3000/cupos/LUNES"
+      }
+    },
+    {
+      "name": "05 - Datos invalidos",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dia\": \"LUNES\",\n  \"cantidad\": 0,\n  \"barrio\": \"Tarqui\",\n  \"solicitante\": \"Ana Burgos\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://localhost:3000/despachos"
+      }
+    },
+    {
+      "name": "06 - Despacho de recurso inexistente",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dia\": \"NO-EXISTE\",\n  \"cantidad\": 1,\n  \"barrio\": \"Centro\",\n  \"solicitante\": \"Ana Burgos\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://localhost:3000/despachos"
+      }
+    },
+    {
+      "name": "07 - Sin cupo",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dia\": \"MIERCOLES\",\n  \"cantidad\": 1,\n  \"barrio\": \"Centro\",\n  \"solicitante\": \"Ana Burgos\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://localhost:3000/despachos"
+      }
+    },
+    {
+      "name": "08 - Limite del barrio",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dia\": \"LUNES\",\n  \"cantidad\": 2,\n  \"barrio\": \"Tarqui\",\n  \"solicitante\": \"Ana Burgos\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://localhost:3000/despachos"
+      }
+    },
+    {
+      "name": "09 - Repeticion",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "burgos-001"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dia\": \"LUNES\",\n  \"cantidad\": 1,\n  \"barrio\": \"Tarqui\",\n  \"solicitante\": \"Ana Burgos\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://localhost:3000/despachos"
+      }
+    },
+    {
+      "name": "09b - Cupo despues de repetir",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:3000/cupos/LUNES"
+      }
+    },
+    {
+      "name": "10 - Clave con otros datos",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "burgos-001"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dia\": \"LUNES\",\n  \"cantidad\": 2,\n  \"barrio\": \"Tarqui\",\n  \"solicitante\": \"Ana Burgos\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://localhost:3000/despachos"
+      }
+    },
+    {
+      "name": "11 - Reporte",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:3000/reporte?n=50000"
+      }
+    },
+    {
+      "name": "12a - Cupo propio inicial",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:3000/cupos/JUEVES"
+      }
+    },
+    {
+      "name": "12b - Despacho recurso propio",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "burgos-002"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dia\": \"JUEVES\",\n  \"cantidad\": 2,\n  \"barrio\": \"El Palmar\",\n  \"solicitante\": \"Luis Burgos\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://localhost:3000/despachos"
+      }
+    },
+    {
+      "name": "12c - Cupo propio final",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "http://localhost:3000/cupos/JUEVES"
+      }
+    },
+    {
+      "name": "13 - Recurso propio insuficiente",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dia\": \"FERIADO\",\n  \"cantidad\": 1,\n  \"barrio\": \"Los Esteros\",\n  \"solicitante\": \"Ana Burgos\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "http://localhost:3000/despachos"
+      }
+    }
+  ]
+}

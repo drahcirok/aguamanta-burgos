@@ -1,22 +1,68 @@
-# Pedidos e Inventario: reintentos idempotentes
+# AquaMantaBurgos
 
-Pedidos recibe `POST /pedidos` con JSON `{ "sku": "BURGOS-USB", "cantidad": 5 }` y el encabezado opcional `Idempotency-Key: burgos-001`. Si no se proporciona o está vacío, genera una clave propia. Para recuperar un pedido tras un error es necesario volver a enviar la misma clave y los mismos datos.
+Sistema de asignación de viajes de tanqueros para barrios de Manta. El servicio público de despachos ofrece una API REST y consulta al servicio interno de cupos por gRPC.
 
-- Una reserva se intenta hasta tres veces, únicamente ante `UNAVAILABLE` o `DEADLINE_EXCEEDED`. Todos los intentos llevan la misma clave.
-- Una repetición de un pedido terminado devuelve el mismo JSON con `201` y `Idempotent-Replayed: true`.
-- Una clave ya utilizada con otro SKU o cantidad devuelve `422`. Inventario responde `ALREADY_EXISTS` si el conflicto se descubre allí.
-- Una solicitud con una clave que se está procesando devuelve `409` sin contactar a Inventario.
+Los recursos de la tarjeta son `LUNES` (30), `MARTES` (4) y `MIERCOLES` (0). Se agregaron `JUEVES` (12), `VIERNES` (10), `SABADO` (5), `DOMINGO` (3) y `FERIADO` (0). Un barrio puede recibir como máximo dos viajes en total. La regla cuenta únicamente los despachos aceptados y serializa las solicitudes simultáneas del mismo barrio.
 
-Los pedidos, claves, reservas y stock están en memoria: se pierden al reiniciar el servicio correspondiente. Para conservar la garantía entre reinicios se necesita almacenamiento persistente y transacciones compartidas; este ejemplo no implementa esa persistencia.
+## Ejecutar localmente
 
-## Ejecución local
+Usa dos terminales con Node.js 22 o superior. En la primera:
 
-En cada carpeta (`inventario` y `pedidos`), ejecutar `npm ci`, `npm run build` y `npm start`. Inventario escucha HTTP en `3001` y gRPC en `50051`; Pedidos escucha HTTP en `3000`. El stock inicial incluye 25 unidades de `BURGOS-USB`.
+```powershell
+cd inventario
+npm ci
+npm run dev
+```
 
-Para provocar respuestas lentas después de registrar la reserva, usar `POST http://localhost:3001/caos?lentas=3`. También se acepta JSON `{ "lentas": 3 }`. Cada respuesta lenta tarda 3000 ms por defecto; Pedidos espera 2000 ms por intento. Se puede desactivar con `lentas=0`. Ajustes opcionales: `CAOS_RETARDO_MS`, `RETARDO_MS`, `TIMEOUT_MS` e `INVENTARIO_GRPC`.
+En la segunda:
 
-Para verificar la secuencia automáticamente, compilar ambos servicios y ejecutar `node tests/idempotencia.cjs` desde la raíz. La prueba usa los puertos 13000, 13001 y 15051 y no modifica los servicios de los puertos habituales.
+```powershell
+cd pedidos
+npm ci
+npm run dev
+```
 
-## Docker Compose
+En PowerShell puedes usar `npm.cmd` si `npm` está restringido. Los servicios escuchan en los puertos HTTP 3000 y 3001; gRPC escucha en 50051.
 
-Ejecutar `docker compose up --build -d`. El protocolo está incluido en ambas imágenes y Pedidos usa `INVENTARIO_GRPC=inventario:50051`. Enviar primero un pedido normal, pausar con `docker compose pause inventario`, enviar otro con una clave nueva y ejecutar `docker compose unpause inventario` tras cinco segundos. Si hubo error, repetir con la misma clave. Consultar `GET /stock/BURGOS-USB` y `docker compose logs inventario`.
+## Rutas
+
+- `GET http://localhost:3000/health`: salud independiente del servicio interno.
+- `GET http://localhost:3000/cupos/LUNES`: consulta el cupo disponible.
+- `POST http://localhost:3000/despachos`: solicita viajes.
+- `GET http://localhost:3000/despachos`: lista los despachos aceptados.
+- `GET http://localhost:3000/reporte?n=50000`: calcula el reporte de demanda en un worker. El valor por defecto es 25 000 000 días.
+- `GET http://localhost:3001/health`: salud del servicio interno.
+
+Ejemplo de despacho:
+
+```http
+POST /despachos
+Content-Type: application/json
+Idempotency-Key: despacho-001
+
+{"dia":"LUNES","cantidad":1,"barrio":"Tarqui","solicitante":"Ana"}
+```
+
+La misma clave y los mismos datos devuelven el mismo despacho con `Idempotent-Replayed: true`. Una clave usada con otros datos devuelve 422 y una clave en proceso devuelve 409. Si no se envía una clave, el servidor crea una por solicitud. Los reintentos conservan la clave y se realizan solo para errores temporales de gRPC.
+
+El servicio interno admite `RETARDO_MS` (por defecto 0) para retrasar la reserva. El público admite `INVENTARIO_GRPC`, `TIMEOUT_MS` y `PORT`; el interno admite `PORT` y `GRPC_PORT`. El plazo por defecto es de 2000 ms por intento.
+
+Los cupos, despachos y claves se mantienen en memoria y se reinician al detener cada servicio. Para conservarlos entre reinicios se necesitaría almacenamiento persistente.
+
+## Contenedores
+
+```powershell
+docker compose up --build
+```
+
+Compose espera a que `cupos` esté sano antes de iniciar `despachos`; ambos tienen comprobaciones de salud. Para detenerlos, pulsa `Ctrl+C` y ejecuta `docker compose down`.
+
+## Pruebas
+
+Después de compilar los dos servicios, ejecuta desde la raíz:
+
+```powershell
+node tests/integracion.cjs
+```
+
+La prueba usa puertos temporales y comprueba la regla, concurrencia, idempotencia, errores, disponibilidad del servicio y el ejemplo numérico del reporte A.

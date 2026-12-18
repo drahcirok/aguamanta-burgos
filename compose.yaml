@@ -1,25 +1,30 @@
 services:
-  inventario:
+  cupos:
     build: ./inventario
+    environment:
+      RETARDO_MS: "${RETARDO_MS:-0}"
     ports:
       - "3001:3001"
       - "50051:50051"
     healthcheck:
-      test: ["CMD","wget","-qO-","http://localhost:3001/health"]
-      interval: 10s
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
       timeout: 3s
-      retries: 3
+      retries: 5
+      start_period: 5s
 
-  pedidos:
+  despachos:
     build: ./pedidos
     environment:
-      INVENTARIO_URL: "http://inventario:3001"
-      INVENTARIO_GRPC: "inventario:50051"
+      INVENTARIO_GRPC: "cupos:50051"
     ports:
       - "3000:3000"
+    depends_on:
+      cupos:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
-      interval: 10s
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
       timeout: 3s
-      retries: 3
-
+      retries: 5
+      start_period: 5s
